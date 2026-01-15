@@ -1,0 +1,60 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isValidImage() {
+      return request.resource.contentType.matches('image/.*')
+        && request.resource.size < 10 * 1024 * 1024; // 10MB max
+    }
+
+    function isValidAudio() {
+      return request.resource.contentType.matches('audio/.*')
+        && request.resource.size < 20 * 1024 * 1024; // 20MB max
+    }
+
+    // User uploads (profile pictures, custom images for invitations)
+    match /users/{userId}/{allPaths=**} {
+      allow read: if true;
+      allow write: if isOwner(userId) && (isValidImage() || isValidAudio());
+    }
+
+    // Invitation assets (images, audio uploaded for specific invitations)
+    match /invitations/{invitationId}/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAuthenticated() && (isValidImage() || isValidAudio());
+    }
+
+    // Public assets (templates, stickers, backgrounds - managed by admin)
+    match /assets/{allPaths=**} {
+      allow read: if true;
+      allow write: if false; // Only through admin SDK
+    }
+
+    // Template images
+    match /templates/{allPaths=**} {
+      allow read: if true;
+      allow write: if false; // Only through admin SDK
+    }
+
+    // Business card uploads
+    match /businessCards/{cardId}/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAuthenticated() && isValidImage();
+    }
+
+    // Fonts (custom fonts)
+    match /fonts/{allPaths=**} {
+      allow read: if true;
+      allow write: if false; // Only through admin SDK
+    }
+  }
+}
